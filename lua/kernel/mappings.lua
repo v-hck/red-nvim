@@ -201,6 +201,25 @@ vim.keymap.set("n", "<leader>xl", yank_lsp_hover, { desc = "Yank LSP hover outpu
 
 vim.keymap.set("n", "<leader>q", "<cmd>NvimTreeFocus<CR>")
 
+local function luau_array_append()
+	if vim.bo.filetype ~= "luau" then return end
+	local lnum = vim.api.nvim_win_get_cursor(0)[1] - 1
+	local line = vim.api.nvim_buf_get_lines(0, lnum, lnum + 1, false)[1] or ""
+	local col = vim.api.nvim_win_get_cursor(0)[2] + 1 -- 1-based byte col
+	local start = col
+	while start > 1 and line:sub(start - 1, start - 1):match("[%w_]") do start = start - 1 end
+	local stop = col
+	while stop <= #line and line:sub(stop, stop):match("[%w_]") do stop = stop + 1 end
+	local var = line:sub(start, stop - 1)
+	if var == "" then var = vim.fn.expand("<cword>") end
+	if var == "" then return end
+	local insert = "[#" .. var .. "+1] = "
+	local pos = stop - 1
+	vim.api.nvim_buf_set_text(0, lnum, pos, lnum, pos, { insert })
+	vim.api.nvim_win_set_cursor(0, { lnum + 1, pos + #insert })
+end
+vim.keymap.set({ "n", "i" }, "<C-+>", luau_array_append, { desc = "Luau: var -> var[#var+1] = " })
+
 local function project_root(bufnr, markers)
 	local path = vim.api.nvim_buf_get_name(bufnr)
 	local dir = vim.fs.dirname(path)
