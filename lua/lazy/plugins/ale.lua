@@ -20,6 +20,7 @@ return {
 			yaml = { "actionlint", "circleci-yaml-language-server" },
 			hyrp = { "hyprls" },
 			json = { "jsonlint", "jsonls" },
+			golang = {"gopls"}
 		}, -- use default linters for all filetypes
 		-- Set this to fix files when you save them
 		fix_on_save = 0, -- run :ALEFix on buffer write

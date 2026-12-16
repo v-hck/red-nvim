@@ -1,16 +1,17 @@
 -- vim.lsp.set_log_level("debug")
 require("luau-lsp").setup({
-	-- BUG: FUCK U LUAU LSP
-	-- def + dec works only in orig plugin files
-	-- u still can use only def but u cant ur def + orig dec or orig def + ur dec
-	-- types = {
-	-- 	definition_files = {
-	-- 		["@unc"] = vim.fn.expand("~/.config/nvim/unc/unc.d.luau"),
-	-- 	},
-	-- 	documentation_files = {
-	-- 		["drawing"] = vim.fn.expand("~/.config/nvim/unc/docs/Drawing.json"),
-	-- 	},
-	-- },
+	types = {
+		definition_files = {
+			["@unc"] = vim.fn.expand("/home/vhck/Documents/storage/code/luau/unc.d.luau"),
+			["@luaw"] = vim.fn.expand("/home/vhck/Documents/storage/code/luau/luaw.d.luau"),
+			["@linusware"] = vim.fn.expand("/home/vhck/Documents/storage/code/luau/linusware.d.luau"),
+		},
+		-- list, not a map: the plugin walks it with ipairs
+		documentation_files = {
+			vim.fn.expand("/home/vhck/Documents/storage/code/luau/unc.D.json"),
+			vim.fn.expand("/home/vhck/Documents/storage/code/luau/linusware.D.json"),
+		},
+	},
 	sourcemap = {
 		enabled = false,
 		autogenerate = false, -- automatic generation when the server is initialized
