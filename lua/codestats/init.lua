@@ -1,5 +1,6 @@
--- Local Code::Stats client. Counts every typed key, including mapping lhs characters,
--- and sends pulses to codestats.net in the same format as codestats.nvim.
+-- Local Code::Stats client. Counts only real user keypresses (mapping lhs chars
+-- included), drops macros/auto-repeat/synthetic input, and sends pulses to
+-- codestats.net in the same format as codestats.nvim.
 local filetype_map = require("codestats.filetypes")
 
 local VERSION = "0.1.0"
@@ -13,6 +14,7 @@ local M = {
 		send_on_timer = true,
 		timer_interval = 60000,
 		curl_timeout = 5,
+		repeat_window_ms = 50,
 	},
 	profile = {},
 	pending = {},
@@ -94,14 +96,173 @@ local function load_pending()
 	end
 end
 
-local function record(count)
+local function now_ms()
+	return vim.uv.hrtime() / 1e6
+end
+
+local function add_xp(language, count)
 	if not M.session or count <= 0 then
 		return
 	end
-	local language = filetype_to_language(vim.bo.filetype)
 	M.pending[language] = (M.pending[language] or 0) + count
 	M.session.keys = M.session.keys + count
 	M.session.by_language[language] = (M.session.by_language[language] or 0) + count
+end
+
+local function remove_xp(language, count)
+	if not M.session or count <= 0 then
+		return
+	end
+	M.session.keys = math.max(0, M.session.keys - count)
+	local by_language = (M.session.by_language[language] or 0) - count
+	if by_language > 0 then
+		M.session.by_language[language] = by_language
+	else
+		M.session.by_language[language] = nil
+	end
+	local pending = (M.pending[language] or 0) - count
+	if pending > 0 then
+		M.pending[language] = pending
+	else
+		M.pending[language] = nil
+	end
+end
+
+-- Synthetic input (feedkeys/input/paste from scripts and plugins) is buffered
+-- and dropped in on_key. Sync feedkeys('x') is caught by the depth counter;
+-- async input is matched against the queued raw keys.
+local synthetic_depth = 0
+local synthetic_buffer = ""
+local synthetic_at = 0
+local SYNTHETIC_TTL_MS = 2000
+
+local function queue_synthetic(keys)
+	if type(keys) ~= "string" or keys == "" then
+		return
+	end
+	if synthetic_buffer == "" then
+		synthetic_at = now_ms()
+	end
+	synthetic_buffer = synthetic_buffer .. keys
+end
+
+local function take_synthetic(typed)
+	if synthetic_depth > 0 then
+		return true
+	end
+	if synthetic_buffer == "" or not typed or typed == "" then
+		return false
+	end
+	if now_ms() - synthetic_at > SYNTHETIC_TTL_MS then
+		synthetic_buffer = ""
+		return false
+	end
+	if #typed <= #synthetic_buffer and synthetic_buffer:sub(1, #typed) == typed then
+		synthetic_buffer = synthetic_buffer:sub(#typed + 1)
+		synthetic_at = synthetic_buffer == "" and 0 or now_ms()
+		return true
+	end
+	synthetic_buffer = ""
+	return false
+end
+
+local function install_input_guards()
+	if M._guards_installed then
+		return
+	end
+	M._guards_installed = true
+
+	local orig_feedkeys = vim.api.nvim_feedkeys
+	vim.api.nvim_feedkeys = function(keys, mode, escape_ks)
+		mode = mode or ""
+		if mode:find("x", 1, true) then
+			synthetic_depth = synthetic_depth + 1
+			local results = table.pack(pcall(orig_feedkeys, keys, mode, escape_ks))
+			synthetic_depth = synthetic_depth - 1
+			if not results[1] then
+				error(results[2])
+			end
+			return table.unpack(results, 2, results.n)
+		end
+		if type(keys) == "string" then
+			queue_synthetic(keys)
+		end
+		return orig_feedkeys(keys, mode, escape_ks)
+	end
+
+	local orig_input = vim.api.nvim_input
+	vim.api.nvim_input = function(keys)
+		if type(keys) == "string" then
+			local ok, converted = pcall(vim.api.nvim_replace_termcodes, keys, true, true, true)
+			queue_synthetic(ok and converted or keys)
+		end
+		return orig_input(keys)
+	end
+
+	local orig_vim_feedkeys = vim.fn.feedkeys
+	vim.fn.feedkeys = function(keys, mode)
+		mode = mode or ""
+		if type(keys) == "string" then
+			if mode:find("x", 1, true) then
+				synthetic_depth = synthetic_depth + 1
+				local results = table.pack(pcall(orig_vim_feedkeys, keys, mode))
+				synthetic_depth = synthetic_depth - 1
+				if not results[1] then
+					error(results[2])
+				end
+				return table.unpack(results, 2, results.n)
+			end
+			local ok, converted = pcall(vim.api.nvim_replace_termcodes, keys, true, true, true)
+			queue_synthetic(ok and converted or keys)
+		end
+		return orig_vim_feedkeys(keys, mode)
+	end
+
+	local orig_paste = vim.api.nvim_paste
+	vim.api.nvim_paste = function(...)
+		synthetic_depth = synthetic_depth + 1
+		local results = table.pack(pcall(orig_paste, ...))
+		synthetic_depth = synthetic_depth - 1
+		if not results[1] then
+			error(results[2])
+		end
+		return table.unpack(results, 2, results.n)
+	end
+end
+
+local function handle_typed_key(typed)
+	if not typed or typed == "" then
+		return
+	end
+	if vim.fn.reg_executing() ~= "" then
+		M.last_typed = nil
+		return
+	end
+	if take_synthetic(typed) then
+		M.last_typed = nil
+		return
+	end
+	local now = now_ms()
+	if typed == M.last_typed and now - M.last_time <= M.config.repeat_window_ms then
+		if M.last_counted then
+			remove_xp(M.last_language, M.last_count)
+			M.last_counted = false
+			M.last_count = 0
+		end
+		M.last_time = now
+		return
+	end
+	local count = count_typed_keys(typed)
+	if count <= 0 then
+		return
+	end
+	local language = filetype_to_language(vim.bo.filetype)
+	add_xp(language, count)
+	M.last_typed = typed
+	M.last_time = now
+	M.last_counted = true
+	M.last_language = language
+	M.last_count = count
 end
 
 local function subtract_pending(snapshot)
@@ -232,6 +393,7 @@ function M.setup(config)
 		send_on_timer = { config.send_on_timer, "b", true },
 		timer_interval = { config.timer_interval, "n", true },
 		curl_timeout = { config.curl_timeout, "n", true },
+		repeat_window_ms = { config.repeat_window_ms, "n", true },
 		state_file = { config.state_file, "s", true },
 		api_key = { config.api_key, "s" },
 	})
@@ -241,6 +403,7 @@ function M.setup(config)
 		send_on_timer = true,
 		timer_interval = 60000,
 		curl_timeout = 5,
+		repeat_window_ms = 50,
 	}, config)
 	if M.config.timer_interval < 1000 then
 		M.config.timer_interval = 1000
@@ -267,6 +430,15 @@ function M.setup(config)
 	M.pending = {}
 	M.profile = {}
 	M.inflight = false
+	M.last_typed = nil
+	M.last_time = 0
+	M.last_counted = false
+	M.last_language = nil
+	M.last_count = 0
+	synthetic_depth = 0
+	synthetic_buffer = ""
+	synthetic_at = 0
+	install_input_guards()
 	load_pending()
 	M.session = {
 		keys = 0,
@@ -276,13 +448,7 @@ function M.setup(config)
 
 	M.on_key_ns = vim.api.nvim_create_namespace("codestats-on-key")
 	vim.on_key(function(_, typed)
-		if not typed or typed == "" then
-			return
-		end
-		local count = count_typed_keys(typed)
-		if count > 0 then
-			record(count)
-		end
+		handle_typed_key(typed)
 	end, M.on_key_ns)
 
 	local group = vim.api.nvim_create_augroup("codestats-local", { clear = true })
