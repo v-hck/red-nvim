@@ -1,15 +1,20 @@
 -- vim.lsp.set_log_level("debug")
 require("luau-lsp").setup({
+	fflags = {
+		override = {
+			LuauTableTypeMaximumStringifierLength = "0",
+		},
+	},
 	types = {
 		definition_files = {
-			["@unc"] = vim.fn.expand("/home/vhck/Documents/storage/code/luau/unc.d.luau"),
-			["@luaw"] = vim.fn.expand("/home/vhck/Documents/storage/code/luau/luaw.d.luau"),
-			["@linusware"] = vim.fn.expand("/home/vhck/Documents/storage/code/luau/linusware.d.luau"),
+			["@unc"] = vim.fn.expand("/home/vhck/Documents/storage/code/luau/TS/unc.d.luau"),
+			["@luaw"] = vim.fn.expand("/home/vhck/Documents/storage/code/luau/TS/luaw.d.luau"),
+			["@linusware"] = vim.fn.expand("/home/vhck/Documents/storage/code/luau/TS/linusware.d.luau"),
 		},
 		-- list, not a map: the plugin walks it with ipairs
 		documentation_files = {
-			vim.fn.expand("/home/vhck/Documents/storage/code/luau/unc.D.json"),
-			vim.fn.expand("/home/vhck/Documents/storage/code/luau/linusware.D.json"),
+			vim.fn.expand("/home/vhck/Documents/storage/code/luau/TS/unc.D.json"),
+			vim.fn.expand("/home/vhck/Documents/storage/code/luau/TS/linusware.D.json"),
 		},
 	},
 	sourcemap = {
@@ -107,6 +112,18 @@ local colors = {
 	green = "#98be65",
 }
 
+-- Статистика сессии Code::Stats
+local session_stats = {
+	function()
+		local ok, codestats = pcall(require, "codestats")
+		if not ok or not codestats.session_summary then
+			return ""
+		end
+		return codestats.session_summary()
+	end,
+	color = { fg = colors.insert, bg = colors.thm, gui = "bold" },
+}
+
 -- Кэш LSP клиента
 local lsp_client_name = "No Active LSP"
 vim.api.nvim_create_autocmd("LspAttach", {
@@ -159,6 +176,7 @@ local left = {
 
 -- Правая часть
 local right = {
+	session_stats,
 	{
 		function()
 			return lsp_client_name

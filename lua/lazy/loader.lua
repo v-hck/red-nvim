@@ -43,4 +43,4 @@ lazy.setup(ltt)
 require("lazy.setups")
 
 require("presence").setup(dofile(vim.fn.expand("~/.config/nvim/lua/lazy/editme/presence.lua"))) -- NOTE: idk why require("editme.presence") dont work
-require("codestats").setup(dofile(vim.fn.expand("~/.config/nvim/lua/lazy/editme/codestats.lua"))) -- NOTE: idk why require("editme.codestats") dont work
+require("codestats").setup(dofile(vim.fn.expand("~/.config/nvim/lua/lazy/editme/codestats.lua"))) -- локальный модуль: lua/codestats/init.lua

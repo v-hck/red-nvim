@@ -82,12 +82,6 @@ return {
 	{ "andweeb/presence.nvim",  lazy = false },
 	{ "lopi-py/luau-lsp.nvim" },
 	{ "lewis6991/gitsigns.nvim" },
-	{
-		"liljaylj/codestats.nvim",
-		dependencies = { "nvim-lua/plenary.nvim" },
-		event = { "TextChanged", "InsertEnter" },
-		cmd = { "CodeStatsXpSend", "CodeStatsProfileUpdate" },
-	},
 
 	{
 		"folke/neodev.nvim",

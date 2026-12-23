@@ -84,7 +84,14 @@ vim.keymap.set("n", "<leader>ci", vim.lsp.buf.implementation, { desc = "Go to im
 vim.keymap.set("n", "<leader>cR", vim.lsp.buf.references, { desc = "Show references" })
 vim.keymap.set("n", "<leader>ct", vim.lsp.buf.type_definition, { desc = "Go to type definition" })
 vim.keymap.set("n", "<leader>cr", vim.lsp.buf.rename, { desc = "Rename symbol" })
-vim.keymap.set("n", "<leader>E", vim.lsp.buf.hover, { desc = "Show hover documentation" })
+vim.keymap.set("n", "<leader>E", function()
+	vim.lsp.buf.hover({
+		border = "rounded",
+		max_width = 140,
+		max_height = 45,
+		wrap = true,
+	})
+end, { desc = "Show hover documentation" })
 vim.keymap.set("n", "<leader>cs", vim.lsp.buf.signature_help, { desc = "Show signature help" })
 vim.keymap.set("n", "<leader>cw", function()
 	vim.lsp.buf.format({ async = true })

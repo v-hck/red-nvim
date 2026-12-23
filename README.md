@@ -47,7 +47,6 @@ cp ~/.config/nvim/for_copy/globalTypes.PluginSecurity.d.luau ~/.local/share/nvim
 - cmp-cmdline
 - cmp-nvim-lsp
 - cmp-path
-- codestats.nvim
 - Comment.nvim
 - dashboard-nvim
 - gruvbox.nvim
